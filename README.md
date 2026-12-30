@@ -45,7 +45,7 @@ Requires Python ≥ 3.10.
 
 ## config (optional)
 
-No login or cookies — everything is public data. The only setting is your numeric `user_id`, the default for the shelf tools. It's the number in `goodreads.com/user/show/<ID>-yourname`; you can also pass `user_id` to each shelf tool per call.
+No login or cookies — everything is public data. The optional shelf setting is your numeric `user_id`, the default for the shelf tools. It's the number in `goodreads.com/user/show/<ID>-yourname`; you can also pass `user_id` to each shelf tool per call.
 
 ```bash
 mkdir -p ~/.config/goodreads-mcp
@@ -55,6 +55,27 @@ EOF
 ```
 
 Env var `GOODREADS_USER_ID` overrides the file.
+
+## Proxy and retries (optional)
+
+Set these environment variables on the Goodreads MCP process only. Restart it
+after changes. For example, with a local HTTP proxy:
+
+```bash
+GOODREADS_PROXY=http://127.0.0.1:8080 GOODREADS_MAX_RETRIES=2 goodreads-mcp
+```
+
+- `GOODREADS_PROXY` routes both Goodreads pages and GraphQL through a single
+  HTTP or HTTPS proxy. If unset, HTTPX uses its usual environment settings.
+  For authentication use `https://USER:PASSWORD@HOST:PORT` with percent-encoded
+  credentials supplied through a secret manager. Avoid committing secrets.
+  Plain HTTP proxies can expose proxy credentials. TLS verification stays on.
+- `GOODREADS_MAX_RETRIES` sets additional attempts per request (0–5, default 3).
+  Timeouts, network interruptions, remote protocol errors and HTTP 408, 429,
+  500, 502, 503 and 504 use exponential backoff with jitter. Numeric Retry-After
+  values up to 30 seconds are respected. Longer or nonnumeric values stop
+  retries. Access denials are outside this retry loop. Existing GraphQL
+  configuration refresh on HTTP 401/403 is unchanged.
 
 ## Claude Desktop config
 

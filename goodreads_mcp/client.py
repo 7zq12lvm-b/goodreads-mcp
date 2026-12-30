@@ -31,11 +31,12 @@ House rules (these endpoints are unofficial; be a polite guest):
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import time
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -177,9 +178,29 @@ def parse_page_api_key(html: str) -> str | None:
     return key if isinstance(key, str) and APPSYNC_KEY_RE.fullmatch(key) else None
 
 
+def _retry_count() -> int:
+    value = os.getenv("GOODREADS_MAX_RETRIES", "3")
+    if value not in {"0", "1", "2", "3", "4", "5"}:
+        raise ValueError("GOODREADS_MAX_RETRIES must be an integer from 0 to 5")
+    return int(value)
+
+
+def _proxy() -> httpx.Proxy | None:
+    value = os.getenv("GOODREADS_PROXY")
+    if not value:
+        return None
+    try:
+        url = httpx.URL(value)
+        if url.scheme in ("http", "https") and url.host:
+            return httpx.Proxy(url)
+    except (httpx.InvalidURL, ValueError):
+        pass
+    raise ValueError("GOODREADS_PROXY must be an HTTP or HTTPS proxy URL")
+
+
 @dataclass
 class GoodreadsClient:
-    max_retries: int = 3
+    max_retries: int = field(default_factory=_retry_count)
     _client: httpx.Client | None = None
     _graphql_config: tuple[str, str] | None = None
 
@@ -188,6 +209,7 @@ class GoodreadsClient:
         if self._client is None:
             self._client = httpx.Client(
                 base_url=BASE,
+                proxy=_proxy(),
                 headers=HEADERS,
                 follow_redirects=True,
                 timeout=30.0,
@@ -195,11 +217,20 @@ class GoodreadsClient:
         return self._client
 
     def _request(self, method: str, url: str, **kw) -> httpx.Response:
-        """GET with backoff on 429/503."""
-        delay = 1.0
+        """Retry transient failures of public GETs and read-only GraphQL queries."""
+        retry_after = None
         for attempt in range(self.max_retries + 1):
-            resp = self.client.request(method, url, **kw)
-            if resp.status_code not in (429, 503) or attempt == self.max_retries:
+            if attempt:
+                delay = max(2 ** (attempt - 1), int(retry_after or 0))
+                time.sleep(delay + random.uniform(0, 0.5))
+            retry_after = None
+            try:
+                resp = self.client.request(method, url, **kw)
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
+                if attempt == self.max_retries or "CERTIFICATE_VERIFY_FAILED" in str(exc):
+                    raise
+                continue
+            if resp.status_code not in (408, 429, 500, 502, 503, 504) or attempt == self.max_retries:
                 resp.raise_for_status()
                 if _is_waf_challenge(resp):
                     raise WAFChallenge(
@@ -215,8 +246,11 @@ class GoodreadsClient:
                         "server does not do; try an alternate public endpoint."
                     )
                 return resp
-            time.sleep(delay + random.uniform(0, 0.5))
-            delay *= 2
+            retry_after = resp.headers.get("Retry-After")
+            if retry_after is not None:
+                # Don't retry ahead of a long or unrecognized server deadline.
+                if not re.fullmatch(r"[0-9]{1,2}", retry_after) or int(retry_after) > 30:
+                    resp.raise_for_status()
         raise RuntimeError("unreachable")
 
     def get(self, url: str, **kw) -> httpx.Response:
