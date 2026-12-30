@@ -1,0 +1,27 @@
+README.md
+  s_d5e51c59e421ba::t_bd397ced40510a 48,59-79
+goodreads_mcp/client.py
+  s_d5e51c59e421ba::t_9ade880964eb71 34,39,181-200,203,212,220-221,223-233,249-253
+manifest.json
+  s_d5e51c59e421ba::t_da13b9f10c8a31 5
+pyproject.toml
+  s_d5e51c59e421ba::t_1f126658ceb9a7 3
+tests/test_network.py
+  s_d5e51c59e421ba::t_86c68c27f5b940 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4387611feb1370de3c8695d494cd571a2c065a6e",
+  "prompts": {},
+  "sessions": {
+    "s_d5e51c59e421ba": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c661-5f14-7d12-9328-974b0c9e7440",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "mingqiang <baimingqiang1@xiaohongshu.com>"
+    }
+  }
+}
